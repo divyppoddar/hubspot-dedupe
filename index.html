@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HubSpot Duplicate Merger</title>
+<meta name="description" content="Find and merge duplicate HubSpot records (contacts, companies, deals, tickets, custom objects) from a CSV export. Runs in your browser.">
+<style>
+  :root {
+    --bg: #f6f5f1; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6a63; --line: #e3e1d8;
+    --accent: #c2410c; --accent-ink: #ffffff; --ok: #166534; --bad: #b91c1c; --warn-bg: #fef3c7; --warn-ink: #78350f;
+    --field: #fbfaf7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14130f; --card: #1d1c17; --ink: #efede4; --muted: #a09e92; --line: #34322a;
+      --accent: #fb923c; --accent-ink: #1a0e03; --ok: #4ade80; --bad: #f87171; --warn-bg: #3b2f0b; --warn-ink: #fde68a;
+      --field: #25241e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header, main { max-width: 980px; margin: 0 auto; padding: 0 16px; }
+  header { padding-top: 32px; padding-bottom: 8px; }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  p { margin: 0 0 10px; }
+  .lede { color: var(--muted); max-width: 70ch; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin: 16px 0; }
+  .hidden { display: none !important; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 12px; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 190px; flex: 1; }
+  label, .label { font-size: 13px; color: var(--muted); }
+  label.inline { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-size: 14px; }
+  input[type=text], input[type=password], input[type=url], select {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--field); color: var(--ink); font: inherit;
+  }
+  input[type=file] { font: inherit; color: var(--ink); }
+  button {
+    font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--card); color: var(--ink); cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--muted); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button.danger { background: var(--bad); color: #fff; border-color: var(--bad); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .hint { font-size: 13px; color: var(--muted); }
+  .note { background: var(--warn-bg); color: var(--warn-ink); border-radius: 8px; padding: 8px 12px; font-size: 14px; margin: 8px 0; }
+  .rule { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; background: var(--field); }
+  .rule-fields { display: grid; gap: 8px; margin: 10px 0; }
+  .rule-field { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
+  @media (max-width: 600px) { .rule-field { grid-template-columns: 1fr; } }
+  .group { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px; overflow: hidden; }
+  .group.skipped { opacity: .55; }
+  .group-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 12px; background: var(--field); }
+  .why { font-size: 13px; color: var(--muted); padding: 6px 12px 0; }
+  .scroll { overflow-x: auto; padding: 6px 12px 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--line); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+  th { font-weight: 600; color: var(--muted); font-size: 12px; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--warn-bg); color: var(--warn-ink); }
+  .pager { display: flex; gap: 10px; align-items: center; justify-content: center; margin: 12px 0 0; }
+  progress { width: 100%; height: 14px; }
+  #log { max-height: 220px; overflow: auto; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; margin-top: 10px; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .stats { font-size: 14px; margin-top: 10px; }
+  footer { max-width: 980px; margin: 0 auto; padding: 8px 16px 40px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>HubSpot Duplicate Merger</h1>
+  <p class="lede">Export your records from HubSpot as a CSV, find duplicates here, review them, then merge. Works for contacts, companies, deals, tickets and custom objects. Matching happens in your browser; your CSV is never uploaded anywhere.</p>
+</header>
+
+<main>
+  <section class="card" id="s-setup">
+    <h2>1. Pick an object and upload your export</h2>
+    <div class="row">
+      <div class="field">
+        <label for="object">What are you cleaning up?</label>
+        <select id="object">
+          <option value="contacts">Contacts</option>
+          <option value="companies">Companies</option>
+          <option value="deals">Deals</option>
+          <option value="tickets">Tickets</option>
+          <option value="custom">Custom object</option>
+        </select>
+      </div>
+      <div class="field hidden" id="customWrap">
+        <label for="customType">Custom object type</label>
+        <input type="text" id="customType" placeholder="e.g. 2-1234567 or p12345_pets" autocomplete="off">
+      </div>
+    </div>
+    <div class="note hidden" id="objectWarn"></div>
+    <p class="hint" id="exportHint">In HubSpot, open the object's index page, choose Export, and include <b>Record ID</b>, <b>Create date</b> and the columns you want to match on.</p>
+    <div class="row">
+      <div class="field">
+        <label for="file">CSV file</label>
+        <input type="file" id="file" accept=".csv,text/csv">
+      </div>
+    </div>
+    <div id="fileInfo" class="hint"></div>
+    <div class="row hidden" id="colRow">
+      <div class="field">
+        <label for="idCol">Record ID column</label>
+        <select id="idCol"></select>
+      </div>
+      <div class="field">
+        <label for="createCol">Create date column (optional)</label>
+        <select id="createCol"></select>
+      </div>
+    </div>
+  </section>
+
+  <section class="card hidden" id="s-rules">
+    <h2>2. How should duplicates be spotted?</h2>
+    <p class="hint">Each rule below finds records that share the same value. If A matches B by one rule and B matches C by another, all three end up in one group. Edit, add or remove rules to suit your data.</p>
+    <div id="rules"></div>
+    <div class="row">
+      <button id="addRule" type="button">Add a rule</button>
+      <button id="resetRules" type="button">Reset to suggested rules</button>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="strategy">Which record should be kept by default?</label>
+        <select id="strategy">
+          <option value="oldest">The oldest one (keeps original source and history)</option>
+          <option value="complete">The most complete one</option>
+        </select>
+      </div>
+      <div><button id="scan" class="primary" type="button">Find duplicates</button></div>
+    </div>
+    <div class="stats" id="scanStats"></div>
+  </section>
+
+  <section class="card hidden" id="s-review">
+    <h2>3. Review the groups</h2>
+    <p class="hint">In each group, pick the record to <b>keep</b>. Ticked records get merged into it. Untick a group to leave it alone. Large groups are skipped by default because they are often chained false matches.</p>
+    <div class="row">
+      <button id="skipAll" type="button">Skip every group</button>
+      <button id="includeAll" type="button">Include every group</button>
+    </div>
+    <div id="groups"></div>
+    <div class="pager">
+      <button id="prev" type="button">Previous</button>
+      <span id="pageInfo"></span>
+      <button id="next" type="button">Next</button>
+    </div>
+  </section>
+
+  <section class="card hidden" id="s-merge">
+    <h2>4. Back up, then merge</h2>
+    <p id="mergeSummary"></p>
+    <div class="row">
+      <button id="dlBackup" type="button">1. Download backup CSV</button>
+      <button id="dlList" type="button">Download merge list only</button>
+    </div>
+    <p class="hint">The merge list (keep ID, merge ID) is all you need if you would rather run the merges yourself.</p>
+
+    <div class="note" id="connNote">Merging needs the relay and a HubSpot token. The token stays in this tab's memory and is never saved.</div>
+    <div class="row">
+      <div class="field">
+        <label for="workerUrl">Relay address</label>
+        <input type="url" id="workerUrl" placeholder="https://hubspot-dedupe-relay.your-name.workers.dev" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="token">Your HubSpot private app token</label>
+        <input type="password" id="token" placeholder="pat-..." autocomplete="off" spellcheck="false">
+      </div>
+      <div><button id="test" type="button">Test connection</button></div>
+    </div>
+    <div class="hint" id="scopeHint"></div>
+    <div class="hint" id="testResult"></div>
+
+    <p style="margin-top:14px"><label class="inline"><input type="checkbox" id="confirm"> I downloaded the backup and I understand merges cannot be undone.</label></p>
+    <div class="row">
+      <button id="merge" class="danger" type="button" disabled>2. Merge now</button>
+      <button id="stop" type="button" class="hidden">Stop</button>
+      <button id="dlResults" type="button" class="hidden">Download results CSV</button>
+    </div>
+    <progress id="progress" value="0" max="1" class="hidden"></progress>
+    <div id="progressText" class="hint"></div>
+    <div id="log" class="hidden"></div>
+  </section>
+</main>
+
+<footer>
+  Runs entirely in your browser, apart from merge calls, which pass through the relay to HubSpot. Source and setup steps are in the README.
+</footer>
+
+<script src="dedupe-core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

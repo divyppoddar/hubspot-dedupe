@@ -1,0 +1,9 @@
+{
+  "name": "hubspot-dedupe",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Find and merge duplicate HubSpot records from a CSV export",
+  "scripts": {
+    "test": "node --test"
+  }
+}
