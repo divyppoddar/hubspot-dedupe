@@ -1,0 +1,8 @@
+name = "hubspot-dedupe-relay"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Comma-separated list of web addresses allowed to call this relay.
+# Replace YOUR-GITHUB-USERNAME. Keep the localhost entry only while testing on your laptop.
+ALLOWED_ORIGINS = "https://YOUR-GITHUB-USERNAME.github.io,http://localhost:8000"
