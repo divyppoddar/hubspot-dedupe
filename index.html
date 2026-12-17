@@ -31,6 +31,8 @@
   .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 12px; }
   .field { display: flex; flex-direction: column; gap: 4px; min-width: 190px; flex: 1; }
   label, .label { font-size: 13px; color: var(--muted); }
+  .note.warn-red { background: #fdecea; border: 1px solid #d93025; color: #8a1c13; }
+  @media (prefers-color-scheme: dark) { .note.warn-red { background: #3a1613; border-color: #f28b82; color: #f6b5af; } }
   label.inline { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-size: 14px; }
   input[type=text], input[type=password], input[type=url], select {
     width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
@@ -176,18 +178,20 @@
     </div>
     <p class="hint">The merge list (keep ID, merge ID) is all you need if you would rather run the merges yourself.</p>
 
-    <div class="note" id="connNote">Merging needs the relay and a HubSpot token. The token stays in this tab's memory and is never saved.</div>
+    <div class="note warn-red" id="connNote"><b>Your HubSpot token stays only in this browser tab. It is never saved and never shared with anyone.</b> It is used only when you click Merge, to send the merge requests to HubSpot.</div>
     <div class="row">
-      <div class="field">
-        <label for="workerUrl">Relay address</label>
-        <input type="url" id="workerUrl" placeholder="https://hubspot-dedupe-relay.your-name.workers.dev" autocomplete="off">
-      </div>
       <div class="field">
         <label for="token">Your HubSpot private app token</label>
         <input type="password" id="token" placeholder="pat-..." autocomplete="off" spellcheck="false">
       </div>
       <div><button id="test" type="button">Test connection</button></div>
     </div>
+    <details class="hint"><summary>Advanced: use a different relay</summary>
+      <div class="field" style="margin-top:6px">
+        <label for="workerUrl">Relay address</label>
+        <input type="url" id="workerUrl" placeholder="Leave empty to use the built-in relay" autocomplete="off">
+      </div>
+    </details>
     <div class="hint" id="scopeHint"></div>
     <div class="hint" id="testResult"></div>
 
@@ -204,7 +208,7 @@
 </main>
 
 <footer>
-  Runs entirely in your browser, apart from merge calls, which pass through the relay to HubSpot. Source and setup steps are in the README.
+  Everything runs in your browser. Nothing leaves it until you click Merge. Then the merge requests go to HubSpot through a small helper that stores nothing. Setup steps are in the README.
 </footer>
 
 <script src="dedupe-core.js"></script>
