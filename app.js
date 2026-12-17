@@ -44,7 +44,9 @@
     number: 'Number (such as an amount)',
   };
 
-  const PAGE_SIZE = 25;
+  const PAGE_SIZE = 10;
+  // The relay this page uses by default. If you copy this project, change this one line to your own relay address.
+  const DEFAULT_RELAY = 'https://hubspot-dedupe.divyppoddar.workers.dev';
   const state = {
     mode: 'find', pairs: null,
     headers: [], rows: [], rules: [], groups: [], page: 0,
@@ -76,7 +78,7 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   function workerBase() {
-    const u = $('workerUrl').value.trim().replace(/\/+$/, '');
+    const u = ($('workerUrl').value.trim() || DEFAULT_RELAY).replace(/\/+$/, '');
     if (/^https:\/\/[^\s/]+/i.test(u) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(u)) return u;
     return '';
   }
