@@ -54,11 +54,26 @@ If HubSpot's own permission list uses different names for your account, follow H
 
 ## Using it
 
+There are two ways to get the list of duplicates. Pick one on the page.
+
+**Option A: find duplicates for me** (works for any object)
+
+
 1. In HubSpot, export the object as CSV. Include **Record ID**, **Create date** and the columns you want to match on (for contacts: email, additional email addresses, first and last name, company name, phone).
 2. Open the page, pick the object, upload the CSV.
 3. Check the suggested matching rules, then press **Find duplicates**.
 4. Review each group. Choose the record to keep, untick anything that should not be merged.
 5. Download the backup, paste the relay address and your token, test the connection, tick the confirmation box and merge.
+
+**Option B: use HubSpot's own duplicate list** (from Manage Duplicates)
+
+1. In HubSpot, open Manage Duplicates for the object and export the list. You get a .zip with one row per duplicate pair and a similarity percentage.
+2. On the page, choose "Use HubSpot's own duplicate list" and upload the .zip as it is (no need to unzip).
+3. Set the minimum similarity (80% is a sensible start), press **Show duplicates**.
+4. Pairs that chain together (A with B, B with C) appear as one group, highest similarity first. Review, then back up and merge exactly as in option A.
+
+The backup CSV in this mode contains every property HubSpot put in the export, so you can restore details if needed. Only the contacts export has been tested; companies should work the same way but check the first few groups carefully.
+
 
 ## Things worth knowing
 

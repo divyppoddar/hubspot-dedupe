@@ -71,7 +71,7 @@
 <body>
 <header>
   <h1>HubSpot Duplicate Merger</h1>
-  <p class="lede">Export your records from HubSpot as a CSV, find duplicates here, review them, then merge. Works for contacts, companies, deals, tickets and custom objects. Matching happens in your browser; your CSV is never uploaded anywhere.</p>
+  <p class="lede">Either let this page find duplicates in a CSV export, or load HubSpot's own Manage Duplicates export (with its similarity percentages). Then review the groups and merge. Works for contacts, companies, deals, tickets and custom objects. Matching happens in your browser; your file is never uploaded anywhere.</p>
 </header>
 
 <main>
@@ -94,10 +94,16 @@
       </div>
     </div>
     <div class="note hidden" id="objectWarn"></div>
+    <div class="field" style="margin:10px 0">
+      <label>How do you want to find duplicates?</label>
+      <label class="inline" style="display:flex;margin-top:4px"><input type="radio" name="mode" value="find" checked> Find duplicates for me (from a normal export of your records)</label>
+      <label class="inline" style="display:flex;margin-top:4px"><input type="radio" name="mode" value="pairs"> Use HubSpot's own duplicate list (the export from Manage Duplicates)</label>
+    </div>
     <p class="hint" id="exportHint">In HubSpot, open the object's index page, choose Export, and include <b>Record ID</b>, <b>Create date</b> and the columns you want to match on.</p>
+    <p class="hint hidden" id="pairsHint">In HubSpot, open Manage Duplicates, choose Export, and upload the file you get (the .zip is fine, no need to unzip it).</p>
     <div class="row">
       <div class="field">
-        <label for="file">CSV file</label>
+        <label for="file" id="fileLabel">CSV file</label>
         <input type="file" id="file" accept=".csv,text/csv">
       </div>
     </div>
@@ -115,12 +121,23 @@
   </section>
 
   <section class="card hidden" id="s-rules">
-    <h2>2. How should duplicates be spotted?</h2>
-    <p class="hint">Each rule below finds records that share the same value. If A matches B by one rule and B matches C by another, all three end up in one group. Edit, add or remove rules to suit your data.</p>
-    <div id="rules"></div>
-    <div class="row">
-      <button id="addRule" type="button">Add a rule</button>
-      <button id="resetRules" type="button">Reset to suggested rules</button>
+    <h2 id="rulesTitle">2. How should duplicates be spotted?</h2>
+    <div id="rulesPanel">
+      <p class="hint">Each rule below finds records that share the same value. If A matches B by one rule and B matches C by another, all three end up in one group. Edit, add or remove rules to suit your data.</p>
+      <div id="rules"></div>
+      <div class="row">
+        <button id="addRule" type="button">Add a rule</button>
+        <button id="resetRules" type="button">Reset to suggested rules</button>
+      </div>
+    </div>
+    <div id="pairsPanel" class="hidden">
+      <p class="hint">HubSpot gave each pair a similarity percentage. Only pairs at or above the number below are used. A higher number means fewer, safer matches. If A matches B and B matches C, all three are shown as one group.</p>
+      <div class="row">
+        <div class="field">
+          <label for="minScore">Only use pairs that are at least this similar (%)</label>
+          <input type="number" id="minScore" min="0" max="100" step="1" value="80">
+        </div>
+      </div>
     </div>
     <div class="row">
       <div class="field">

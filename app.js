@@ -46,6 +46,7 @@
 
   const PAGE_SIZE = 25;
   const state = {
+    mode: 'find', pairs: null,
     headers: [], rows: [], rules: [], groups: [], page: 0,
     pairCount: 0, currentSig: '', backupSig: null,
     running: false, abort: false, done: false, results: [],
@@ -56,8 +57,22 @@
   const objectKey = () => $('object').value;
   const objectType = () => (objectKey() === 'custom' ? $('customType').value.trim() : objectKey());
   const objectTypeValid = () => /^[A-Za-z0-9_-]{1,64}$/.test(objectType());
-  const idCol = () => $('idCol').value;
-  const createCol = () => $('createCol').value;
+  const idCol = () => (state.mode === 'pairs' ? 'Record ID' : $('idCol').value);
+  const createCol = () => (state.mode === 'pairs'
+    ? (state.pairs && state.pairs.baseHeaders.includes('CREATEDATE') ? 'CREATEDATE' : '')
+    : $('createCol').value);
+
+  const FRIENDLY = {
+    FIRSTNAME: 'First name', LASTNAME: 'Last name', EMAIL: 'Email', PHONE: 'Phone', COMPANY: 'Company',
+    NAME: 'Name', DOMAIN: 'Domain', CITY: 'City', CREATEDATE: 'Created',
+  };
+  function colLabel(c) {
+    if (state.mode !== 'pairs') return c;
+    if (FRIENDLY[c]) return FRIENDLY[c];
+    if (c !== c.toUpperCase()) return c; // already friendly, e.g. "HubSpot match %"
+    const t = c.toLowerCase().replace(/_/g, ' ');
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   function workerBase() {
@@ -72,6 +87,15 @@
       fr.onload = () => resolve(String(fr.result));
       fr.onerror = () => reject(fr.error);
       fr.readAsText(file);
+    });
+  }
+
+  function readBuffer(file) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result);
+      fr.onerror = () => reject(fr.error);
+      fr.readAsArrayBuffer(file);
     });
   }
 
@@ -135,9 +159,55 @@
     $('s-merge').classList.add('hidden');
   }
 
+  // HubSpot's Manage Duplicates export: a .zip (or the .csv inside it) with one row per pair.
+  async function onPairsFile(file) {
+    const info = $('fileInfo');
+    let tables = [];
+    try {
+      const buf = await readBuffer(file);
+      const head = new Uint8Array(buf.slice(0, 2));
+      const texts = [];
+      if (head[0] === 0x50 && head[1] === 0x4b) {
+        const files = await C.readZip(buf);
+        for (const f of files) if (/\.csv$/i.test(f.name)) texts.push(new TextDecoder('utf-8').decode(f.bytes));
+      } else {
+        texts.push(new TextDecoder('utf-8').decode(new Uint8Array(buf)));
+      }
+      tables = texts.map((t) => C.parseCSV(t));
+    } catch (err) {
+      const m = String(err && err.message);
+      info.textContent = m === 'ZIP_UNSUPPORTED'
+        ? 'This browser cannot open zip files here. Unzip the file yourself and choose the CSV inside (the one with "duplicate" in its name).'
+        : m === 'ZIP_TOO_BIG' ? 'That zip is too large to open here. Unzip it yourself and choose the CSV inside.'
+        : m === 'NOT_A_ZIP' ? 'That file looks damaged or is not a zip file.'
+        : 'Could not read that file.';
+      return;
+    }
+    let parsed = null;
+    for (const t of tables) { parsed = C.parseHubspotPairs(t); if (parsed) break; }
+    if (!parsed || !parsed.pairs.length) {
+      info.textContent = 'This does not look like HubSpot\'s duplicates export. It should have columns named ID_1, ID_2 and SIMILARITY_SCORE_PERCENTAGE. If you picked a normal export, switch to "Find duplicates for me".';
+      return;
+    }
+    state.pairs = parsed;
+    state.headers = ['Record ID', ...parsed.baseHeaders];
+    state.rows = [...parsed.records.values()];
+    const name = file.name.toLowerCase();
+    const guess = /duplicate-contact/.test(name) ? 'contacts' : /duplicate-compan/.test(name) ? 'companies' : '';
+    if (guess && objectKey() !== guess) { $('object').value = guess; refreshObjectUI(); }
+    const noScore = parsed.pairs.filter((p) => p.score === null).length;
+    info.textContent = `${parsed.pairs.length.toLocaleString()} duplicate pairs loaded, covering ${parsed.records.size.toLocaleString()} records.` +
+      (parsed.stats.badRows ? ` ${parsed.stats.badRows} rows were skipped (missing or invalid IDs).` : '') +
+      (noScore ? ` ${noScore} pairs have no similarity percentage and are always included.` : '') +
+      ' Check the object above matches the file, then continue.';
+    resetResults();
+    $('s-rules').classList.remove('hidden');
+  }
+
   async function onFile(e) {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
+    if (state.mode === 'pairs') { await onPairsFile(file); return; }
     let text;
     try {
       text = await readFile(file);
@@ -159,6 +229,29 @@
     state.rules = presetRules();
     renderRules();
     $('s-rules').classList.remove('hidden');
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    state.pairs = null;
+    state.headers = [];
+    state.rows = [];
+    state.rules = [];
+    const pairs = mode === 'pairs';
+    $('file').value = '';
+    $('file').accept = pairs ? '.zip,.csv,application/zip,text/csv' : '.csv,text/csv';
+    $('fileLabel').textContent = pairs ? 'HubSpot duplicates export (.zip or .csv)' : 'CSV file';
+    $('fileInfo').textContent = '';
+    $('exportHint').classList.toggle('hidden', pairs);
+    $('pairsHint').classList.toggle('hidden', !pairs);
+    $('colRow').classList.add('hidden');
+    $('rulesPanel').classList.toggle('hidden', pairs);
+    $('pairsPanel').classList.toggle('hidden', !pairs);
+    $('rulesTitle').textContent = pairs ? '2. Choose how strict to be' : '2. How should duplicates be spotted?';
+    $('scan').textContent = pairs ? 'Show duplicates' : 'Find duplicates';
+    $('s-rules').classList.add('hidden');
+    resetResults();
+    updateMergeButton();
   }
 
   // ------------------------------------------------------------ step 2: rules
@@ -246,7 +339,40 @@
 
   // ------------------------------------------------------------ scan
 
+  function scanPairs() {
+    const stats = $('scanStats');
+    if (!state.pairs) { stats.textContent = 'Upload the HubSpot duplicates export first.'; return; }
+    const min = Number($('minScore').value);
+    if (Number.isNaN(min) || min < 0 || min > 100) { stats.textContent = 'Enter a percentage between 0 and 100.'; return; }
+    const result = C.groupPairs(state.pairs, { minScore: min });
+    const strategy = $('strategy').value;
+    result.groups.forEach((g) => {
+      g.keep = C.pickKeeper(g.rows, { idColumn: 'Record ID', createColumn: createCol(), strategy });
+      g.merge = new Set(g.rows.map((_, i) => i).filter((i) => i !== g.keep));
+      g.skip = g.large;
+    });
+    state.groups = result.groups;
+    state.page = 0;
+    state.backupSig = null;
+    state.done = false;
+    state.results = [];
+
+    const s = result.stats;
+    stats.textContent = `HubSpot listed ${s.pairsTotal.toLocaleString()} pairs. Using ${s.pairsUsed.toLocaleString()} that are at least ${min}% similar ` +
+      `(${s.pairsBelow.toLocaleString()} left out). That makes ${s.groupCount.toLocaleString()} groups with ${s.duplicateCount.toLocaleString()} extra records.`;
+    if (!state.groups.length) {
+      $('s-review').classList.add('hidden');
+      $('s-merge').classList.add('hidden');
+      return;
+    }
+    $('s-review').classList.remove('hidden');
+    $('s-merge').classList.remove('hidden');
+    renderPage();
+    updateSummary();
+  }
+
   function scan() {
+    if (state.mode === 'pairs') { scanPairs(); return; }
     const idColumn = idCol();
     const stats = $('scanStats');
     if (!idColumn) { stats.textContent = 'Choose the Record ID column first.'; return; }
@@ -291,6 +417,9 @@
   // ------------------------------------------------------------ step 3: review
 
   function shownColumns() {
+    if (state.mode === 'pairs') {
+      return C.pairDisplayColumns(objectKey(), state.pairs.baseHeaders).filter((c) => c !== 'Record ID');
+    }
     const cols = [];
     const add = (c) => { if (c && c !== idCol() && !cols.includes(c)) cols.push(c); };
     state.rules.forEach((r) => r.fields.forEach((f) => add(f.column)));
@@ -312,13 +441,13 @@
       g.large ? el('span', { class: 'badge', text: 'Large group: check for chained matches' }) : null
     );
 
-    let why = 'Matched on: ' + g.reasons.join('; ');
+    let why = (state.mode === 'pairs' ? 'Flagged by HubSpot: ' : 'Matched on: ') + g.reasons.join('; ');
     if (g.reasonCount > g.reasons.length) why += ` (and ${g.reasonCount - g.reasons.length} more)`;
 
     const table = el('table', null,
       el('thead', null, el('tr', null,
         el('th', { text: 'Keep' }), el('th', { text: 'Merge in' }), el('th', { text: 'ID' }),
-        cols.map((c) => el('th', { text: c }))
+        cols.map((c) => el('th', { text: colLabel(c) }))
       )),
       el('tbody', null, g.rows.map((r, i) => el('tr', null,
         el('td', null, el('input', {
@@ -525,11 +654,15 @@
 
     $('object').addEventListener('change', () => {
       refreshObjectUI();
-      if (state.headers.length) { resetResults(); state.rules = presetRules(); renderRules(); }
+      if (state.mode === 'pairs') resetResults();
+      else if (state.headers.length) { resetResults(); state.rules = presetRules(); renderRules(); }
       updateMergeButton();
     });
     $('customType').addEventListener('input', updateMergeButton);
     $('file').addEventListener('change', onFile);
+    document.querySelectorAll('input[name="mode"]').forEach((r) => {
+      r.addEventListener('change', (e) => { if (e.target.checked) setMode(e.target.value); });
+    });
     $('addRule').addEventListener('click', () => {
       state.rules.push({ label: 'New rule', mode: 'all', fields: [{ column: state.headers[0], norm: 'exact' }] });
       renderRules();
